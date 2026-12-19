@@ -1,5 +1,5 @@
 -- Chop a Tree and Grow an Egg
--- Clean Matte Dark UI (Mobile + PC Supported, No Hub Branding)
+-- Clean Matte Dark UI (Mobile + PC Supported, 4-Corner Resizable, No Hub Branding)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,14 +21,14 @@ end)
 
 -- State Table
 local State = {
-    AutoChop = false,
+    AutoChopAll = false,
     AutoFruit = false,
     AutoHatch = false,
     AutoTrain = false,
-    AutoCash = false,
+    AutoUpgrade = false,
     AutoBuyAxe = false,
+    HammerPower = false,
     FruitESP = false,
-    AntiTrapBonk = false,
     InfJump = false,
     WalkSpeedEnabled = false,
     WalkSpeedValue = 50,
@@ -91,85 +91,6 @@ local function fireRemotes(keywords, ...)
     end
 end
 
--- Helper: Find Player Base / Plot / Egg Pedestal
-local function findBaseCFrame()
-    local keywords = { "plot", "base", "tycoon", "island", "pedestal", "egg" }
-    for _, container in ipairs(Workspace:GetChildren()) do
-        local cname = container.Name:lower()
-        for _, kw in ipairs(keywords) do
-            if cname:find(kw, 1, true) then
-                for _, item in ipairs(container:GetChildren()) do
-                    local owner = item:FindFirstChild("Owner") or item:FindFirstChild("Player") or item:FindFirstChild("OwnerId")
-                    if owner then
-                        local val = owner:IsA("ObjectValue") and owner.Value or (owner:IsA("ValueBase") and owner.Value)
-                        if val == LocalPlayer or val == LocalPlayer.Name or val == LocalPlayer.UserId then
-                            if item:IsA("Model") then
-                                return item:GetPivot()
-                            elseif item:IsA("BasePart") then
-                                return item.CFrame
-                            end
-                        end
-                    end
-                    local attrOwner = item:GetAttribute("Owner") or item:GetAttribute("UserId") or item:GetAttribute("OwnerId")
-                    if attrOwner == LocalPlayer.Name or attrOwner == LocalPlayer.UserId then
-                        if item:IsA("Model") then
-                            return item:GetPivot()
-                        elseif item:IsA("BasePart") then
-                            return item.CFrame
-                        end
-                    end
-                end
-            end
-        end
-    end
-    -- Fallback: nearest Egg or SpawnLocation
-    local spawn = Workspace:FindFirstChildOfClass("SpawnLocation")
-    return spawn and spawn.CFrame or nil
-end
-
--- Helper: Find Best Zone
-local function findBestZoneCFrame()
-    local bestPart = nil
-    local bestDist = -1
-    local baseCF = findBaseCFrame()
-    local origin = baseCF and baseCF.Position or Vector3.new(0, 0, 0)
-
-    for _, obj in ipairs(Workspace:GetDescendants()) do
-        local n = obj.Name:lower()
-        if (obj:IsA("Model") or obj:IsA("BasePart")) and (n:find("zone") or n:find("orchard") or n:find("palace") or n:find("crystal") or n:find("forest") or n:find("area")) then
-            local pos = obj:IsA("Model") and obj:GetPivot().Position or obj.Position
-            local d = (pos - origin).Magnitude
-            if d > bestDist and d < 15000 then
-                bestDist = d
-                bestPart = CFrame.new(pos)
-            end
-        end
-    end
-    return bestPart
-end
-
--- Helper: Equip Axe Tool
-local function equipAxe()
-    local char = LocalPlayer.Character
-    if not char then return end
-    for _, tool in ipairs(char:GetChildren()) do
-        if tool:IsA("Tool") and tool.Name:lower():find("axe") then
-            return tool
-        end
-    end
-    local bp = LocalPlayer:FindFirstChild("Backpack")
-    if bp then
-        for _, tool in ipairs(bp:GetChildren()) do
-            if tool:IsA("Tool") and tool.Name:lower():find("axe") then
-                local hum = getHumanoid()
-                if hum then hum:EquipTool(tool) end
-                return tool
-            end
-        end
-    end
-    return nil
-end
-
 -- Helper: Trigger ProximityPrompt safely
 local function firePrompt(prompt)
     if not prompt or not prompt:IsA("ProximityPrompt") then return end
@@ -184,7 +105,163 @@ local function firePrompt(prompt)
     end)
 end
 
--- ==================== GUI CREATION (UI 1 MATTE DARK, NO HUB NAME, MOBILE READY) ====================
+-- Helper: Deep Base / Plot / Pedestal Finder
+local function isOwnedByMe(obj)
+    -- Check Attributes
+    for _, attrName in ipairs({ "Owner", "OwnerId", "UserId", "Player", "PlayerId" }) do
+        local v = obj:GetAttribute(attrName)
+        if v == LocalPlayer.Name or v == LocalPlayer.DisplayName or v == LocalPlayer.UserId or v == tostring(LocalPlayer.UserId) then
+            return true
+        end
+    end
+    -- Check Child ValueBases
+    for _, child in ipairs(obj:GetChildren()) do
+        if child:IsA("ObjectValue") and child.Value == LocalPlayer then
+            return true
+        elseif (child:IsA("StringValue") or child:IsA("IntValue") or child:IsA("NumberValue")) then
+            local cn = child.Name:lower()
+            if cn:find("owner") or cn:find("player") or cn:find("user") then
+                if child.Value == LocalPlayer.Name or child.Value == LocalPlayer.DisplayName or child.Value == LocalPlayer.UserId or child.Value == tostring(LocalPlayer.UserId) then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+local function findBaseObject()
+    -- 1. Check Player attribute/ObjectValue directly
+    for _, attrName in ipairs({ "Plot", "Base", "Tycoon", "Island" }) do
+        local v = LocalPlayer:GetAttribute(attrName)
+        if typeof(v) == "Instance" then return v end
+    end
+    for _, child in ipairs(LocalPlayer:GetChildren()) do
+        if child:IsA("ObjectValue") and child.Value and (child.Name:lower():find("plot") or child.Name:lower():find("base")) then
+            return child.Value
+        end
+    end
+    -- 2. Deep scan Workspace for owned plot/base/egg/pedestal
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if (obj:IsA("Model") or obj:IsA("Folder") or obj:IsA("BasePart")) and isOwnedByMe(obj) then
+            return obj
+        end
+    end
+    -- 3. Check SurfaceGui / BillboardGui TextLabels matching player name on bases
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("TextLabel") and obj.Text then
+            local txt = obj.Text:lower()
+            if txt:find(LocalPlayer.Name:lower(), 1, true) or txt:find(LocalPlayer.DisplayName:lower(), 1, true) then
+                local model = obj:FindFirstAncestorOfClass("Model")
+                if model and not model:IsDescendantOf(LocalPlayer.Character or Workspace) then
+                    return model
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function findBaseCFrame()
+    local baseObj = findBaseObject()
+    if baseObj then
+        if baseObj:IsA("Model") then
+            return baseObj:GetPivot()
+        elseif baseObj:IsA("BasePart") then
+            return baseObj.CFrame
+        else
+            local p = baseObj:FindFirstChildWhichIsA("BasePart", true)
+            if p then return p.CFrame end
+        end
+    end
+    local spawn = Workspace:FindFirstChildOfClass("SpawnLocation")
+    return spawn and spawn.CFrame or nil
+end
+
+-- Helper: Find Best / Rare Tree in Workspace
+local RARITY_SCORES = {
+    divine = 1000, celestial = 900, mythic = 800, secret = 750,
+    rainbow = 700, diamond = 600, crystal = 550, volcanic = 500,
+    gold = 400, giant = 350, rare = 300, epic = 250,
+    electric = 200, shiny = 150,
+}
+
+local function getAllTrees()
+    local trees = {}
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("Model") then
+            local n = obj.Name:lower()
+            if (n:find("tree") or n:find("trunk") or n:find("apple") or n:find("banana") or n:find("crystal") or n:find("palace")) and obj:FindFirstChildWhichIsA("BasePart") then
+                local hasWoodOrPrompt = obj:FindFirstChildOfClass("ProximityPrompt", true)
+                    or obj:GetAttribute("Health") or obj:GetAttribute("MaxHealth")
+                    or obj:FindFirstChild("Health") or obj:FindFirstChild("Trunk")
+                    or n:find("tree")
+                if hasWoodOrPrompt then
+                    table.insert(trees, obj)
+                end
+            end
+        end
+    end
+    return trees
+end
+
+local function findBestTreeCFrame()
+    local trees = getAllTrees()
+    local bestTree = nil
+    local bestScore = -1
+    local baseCF = findBaseCFrame()
+    local origin = baseCF and baseCF.Position or Vector3.new(0, 0, 0)
+
+    for _, tree in ipairs(trees) do
+        local n = tree.Name:lower()
+        local score = 0
+        for kw, val in pairs(RARITY_SCORES) do
+            if n:find(kw, 1, true) then
+                score = math.max(score, val)
+            end
+        end
+        local hp = tree:GetAttribute("MaxHealth") or tree:GetAttribute("Health") or (tree:FindFirstChild("Health") and tree.Health:IsA("NumberValue") and tree.Health.Value) or 0
+        score = score + (tonumber(hp) or 0) * 0.01
+        local dist = (tree:GetPivot().Position - origin).Magnitude
+        score = score + math.min(dist * 0.05, 250)
+
+        if score > bestScore then
+            bestScore = score
+            bestTree = tree
+        end
+    end
+    return bestTree and bestTree:GetPivot() or nil
+end
+
+-- Helper: Equip Axe / Hammer Tool
+local function equipTool()
+    local char = LocalPlayer.Character
+    if not char then return nil end
+    for _, tool in ipairs(char:GetChildren()) do
+        if tool:IsA("Tool") then
+            local n = tool.Name:lower()
+            if n:find("axe") or n:find("hammer") or n:find("chop") or n:find("tool") then
+                return tool
+            end
+        end
+    end
+    local bp = LocalPlayer:FindFirstChild("Backpack")
+    if bp then
+        for _, tool in ipairs(bp:GetChildren()) do
+            if tool:IsA("Tool") then
+                local n = tool.Name:lower()
+                if n:find("axe") or n:find("hammer") or n:find("chop") or n:find("tool") then
+                    local hum = getHumanoid()
+                    if hum then hum:EquipTool(tool) end
+                    return tool
+                end
+            end
+        end
+    end
+    return nil
+end
+
+-- ==================== GUI CREATION (UI 1 MATTE DARK, NO HUB NAME, MOBILE + CORNER RESIZE) ====================
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = UI_NAME
 ScreenGui.ResetOnSpawn = false
@@ -215,7 +292,7 @@ MainStroke.Color = Color3.fromRGB(35, 35, 42)
 MainStroke.Thickness = 1
 MainStroke.Parent = MainFrame
 
--- Mobile Auto-Scale so it always fits comfortably on small phone screens
+-- Mobile Auto-Scale
 local UIScale = Instance.new("UIScale")
 UIScale.Parent = MainFrame
 
@@ -236,7 +313,7 @@ end
 -- Header Bar (Game Name ONLY, No Hub Name)
 local Header = Instance.new("Frame")
 Header.Name = "Header"
-Header.Size = UDim2.new(1, 0, 0, 38)
+Header.Size = UDim2.new(1, 0, 0, 36)
 Header.BackgroundTransparency = 1
 Header.Active = true
 Header.Parent = MainFrame
@@ -265,12 +342,12 @@ CloseBtn.Parent = Header
 
 local Divider = Instance.new("Frame")
 Divider.Size = UDim2.new(1, -20, 0, 1)
-Divider.Position = UDim2.new(0, 10, 0, 38)
+Divider.Position = UDim2.new(0, 10, 0, 36)
 Divider.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
 Divider.BorderSizePixel = 0
 Divider.Parent = MainFrame
 
--- Floating Reopen Pill (for Mobile & PC when closed)
+-- Floating Reopen Pill
 local ReopenBtn = Instance.new("TextButton")
 ReopenBtn.Size = UDim2.new(0, 96, 0, 30)
 ReopenBtn.Position = UDim2.new(0, 14, 0, 60)
@@ -302,7 +379,7 @@ ReopenBtn.MouseButton1Click:Connect(function()
     ReopenBtn.Visible = false
 end)
 
--- Universal Touch + Mouse Dragging Helper
+-- Universal Touch + Mouse Dragging
 local function makeDraggable(dragHandle, targetFrame)
     local dragging = false
     local dragInput, dragStart, startPos
@@ -407,10 +484,10 @@ addCornerResizer("ResizeBL", UDim2.new(0, 0, 1, 0), Vector2.new(0, 1), -1, 1, fa
 addCornerResizer("ResizeTR", UDim2.new(1, 0, 0, 0), Vector2.new(1, 0), 1, -1, false)
 addCornerResizer("ResizeTL", UDim2.new(0, 0, 0, 0), Vector2.new(0, 0), -1, -1, false)
 
--- Scrollable Content Area (Touch-friendly scrolling on mobile)
+-- Scrollable Content Area
 local ScrollFrame = Instance.new("ScrollingFrame")
-ScrollFrame.Size = UDim2.new(1, -16, 1, -48)
-ScrollFrame.Position = UDim2.new(0, 8, 0, 44)
+ScrollFrame.Size = UDim2.new(1, -16, 1, -46)
+ScrollFrame.Position = UDim2.new(0, 8, 0, 42)
 ScrollFrame.BackgroundTransparency = 1
 ScrollFrame.BorderSizePixel = 0
 ScrollFrame.ScrollBarThickness = 3
@@ -431,7 +508,7 @@ ListPad.PaddingTop = UDim.new(0, 2)
 ListPad.PaddingBottom = UDim.new(0, 6)
 ListPad.Parent = ScrollFrame
 
--- UI Builder Helpers (UI 1 Spec)
+-- UI Builder Helpers
 local function addActionButton(text, callback)
     local btn = Instance.new("TextButton")
     btn.Size = UDim2.new(1, 0, 0, 28)
@@ -440,6 +517,7 @@ local function addActionButton(text, callback)
     btn.TextColor3 = Color3.fromRGB(255, 255, 255)
     btn.Font = Enum.Font.GothamBold
     btn.TextSize = 12
+    btn.TextTruncate = Enum.TextTruncate.AtEnd
     btn.AutoButtonColor = false
     btn.Parent = ScrollFrame
 
@@ -518,12 +596,13 @@ end
 -- ==================== BUILD CONTROLS ====================
 -- 1. Action Buttons
 addActionButton("Teleport to Base", function()
+    fireRemotes({ "base", "home", "return", "teleportbase" })
     local cf = findBaseCFrame()
     if cf then tpTo(cf) end
 end)
 
-addActionButton("Teleport to Best Zone", function()
-    local cf = findBestZoneCFrame()
+addActionButton("Teleport to Best / Rare Tree", function()
+    local cf = findBestTreeCFrame()
     if cf then tpTo(cf) end
 end)
 
@@ -536,14 +615,15 @@ addActionButton("Redeem All Codes", function()
 end)
 
 -- 2. Automation Toggles
-addToggleRow("Auto Chop Trees", false, function(v) State.AutoChop = v end)
+addToggleRow("Auto Chop All Trees", false, function(v) State.AutoChopAll = v end)
 addToggleRow("Auto Collect & Feed Fruit", false, function(v) State.AutoFruit = v end)
 addToggleRow("Auto Hatch / Evolve Egg", false, function(v) State.AutoHatch = v end)
 addToggleRow("Auto Train Strength", false, function(v) State.AutoTrain = v end)
-addToggleRow("Auto Collect Pet Cash", false, function(v) State.AutoCash = v end)
+addToggleRow("Auto Upgrade", false, function(v) State.AutoUpgrade = v end)
 addToggleRow("Auto Buy Best Axe", false, function(v) State.AutoBuyAxe = v end)
+addToggleRow("Increase Hammer Power", false, function(v) State.HammerPower = v end)
 
--- 3. Visuals & Protection
+-- 3. Visuals & Movement
 addToggleRow("Mutated Fruit ESP", false, function(v)
     State.FruitESP = v
     if not v then
@@ -553,10 +633,9 @@ addToggleRow("Mutated Fruit ESP", false, function(v)
     end
 end)
 
-addToggleRow("Anti Bear-Trap / Anti-Bonk", false, function(v) State.AntiTrapBonk = v end)
 addToggleRow("Infinite Jump", false, function(v) State.InfJump = v end)
 
--- 4. WalkSpeed Row (Checkbox + Stepper Pill [ - 50 + ])
+-- 4. WalkSpeed Row
 do
     local wsRow = Instance.new("Frame")
     wsRow.Size = UDim2.new(1, 0, 0, 28)
@@ -571,6 +650,7 @@ do
     wsLbl.Font = Enum.Font.Gotham
     wsLbl.TextSize = 13
     wsLbl.TextXAlignment = Enum.TextXAlignment.Left
+    wsLbl.TextTruncate = Enum.TextTruncate.AtEnd
     wsLbl.Parent = wsRow
 
     local pill = Instance.new("Frame")
@@ -674,7 +754,7 @@ UserInputService.JumpRequest:Connect(function()
     end
 end)
 
--- WalkSpeed & Anti-Trap/Bonk Loop
+-- WalkSpeed Loop
 RunService.Heartbeat:Connect(function()
     if State.WalkSpeedEnabled then
         local hum = getHumanoid()
@@ -682,42 +762,39 @@ RunService.Heartbeat:Connect(function()
             hum.WalkSpeed = State.WalkSpeedValue
         end
     end
-    if State.AntiTrapBonk then
-        for _, obj in ipairs(Workspace:GetDescendants()) do
-            local n = obj.Name:lower()
-            if obj:IsA("BasePart") and (n:find("trap") or n:find("beartrap") or n:find("bonk")) then
-                obj.CanTouch = false
-            end
-        end
-    end
 end)
 
--- Auto Chop Trees
+-- Auto Chop All Trees (Cycles through all trees, teleports & hits with axe/hammer/remotes/prompts)
 task.spawn(function()
-    while task.wait(0.25) do
-        if State.AutoChop then
+    while task.wait(0.2) do
+        if State.AutoChopAll then
             pcall(function()
-                local axe = equipAxe()
-                if axe then axe:Activate() end
-                local hrp = getHRP()
-                if hrp then
-                    local nearestTree, minDist = nil, 150
-                    for _, obj in ipairs(Workspace:GetDescendants()) do
-                        if obj:IsA("Model") and obj.Name:lower():find("tree") then
-                            local pos = obj:GetPivot().Position
-                            local d = (pos - hrp.Position).Magnitude
-                            if d < minDist then
-                                minDist = d
-                                nearestTree = obj
-                            end
+                local tool = equipTool()
+                local trees = getAllTrees()
+                if #trees == 0 then
+                    if tool then tool:Activate() end
+                    fireRemotes({ "chop", "swing", "hit", "tree" })
+                    return
+                end
+                for _, tree in ipairs(trees) do
+                    if not State.AutoChopAll then break end
+                    if tree and tree.Parent then
+                        local hrp = getHRP()
+                        local tPos = tree:GetPivot().Position
+                        if hrp and (hrp.Position - tPos).Magnitude > 14 then
+                            hrp.CFrame = CFrame.new(tPos + Vector3.new(0, 3, 5), tPos)
                         end
-                    end
-                    if nearestTree then
-                        fireRemotes({ "chop", "tree", "swing", "hit" }, nearestTree)
-                        local prompt = nearestTree:FindFirstChildOfClass("ProximityPrompt", true)
-                        if prompt then firePrompt(prompt) end
-                    else
-                        fireRemotes({ "chop", "swing" })
+                        for _ = 1, 3 do
+                            if not State.AutoChopAll or not tree.Parent then break end
+                            if tool then tool:Activate() end
+                            fireRemotes({ "chop", "tree", "swing", "hit", "damage" }, tree)
+                            local prompt = tree:FindFirstChildOfClass("ProximityPrompt", true)
+                            if prompt then firePrompt(prompt) end
+                            VirtualUser:Button1Down(Vector2.new(0, 0))
+                            task.wait(0.05)
+                            VirtualUser:Button1Up(Vector2.new(0, 0))
+                            task.wait(0.08)
+                        end
                     end
                 end
             end)
@@ -727,7 +804,7 @@ end)
 
 -- Auto Collect & Feed Fruit
 task.spawn(function()
-    while task.wait(0.35) do
+    while task.wait(0.3) do
         if State.AutoFruit then
             pcall(function()
                 local hrp = getHRP()
@@ -753,11 +830,26 @@ task.spawn(function()
     end
 end)
 
--- Auto Hatch / Evolve Egg
+-- Auto Hatch / Evolve Egg (Fixed: Remotes + Base Egg Prompts & ClickDetectors)
 task.spawn(function()
-    while task.wait(0.6) do
+    while task.wait(0.4) do
         if State.AutoHatch then
-            fireRemotes({ "hatch", "evolve", "egg" })
+            pcall(function()
+                fireRemotes({ "hatch", "evolve", "egg", "open", "grow", "claim" })
+                local baseObj = findBaseObject()
+                local searchRoot = baseObj or Workspace
+                for _, obj in ipairs(searchRoot:GetDescendants()) do
+                    if not State.AutoHatch then break end
+                    if obj:IsA("ProximityPrompt") then
+                        local pn = (obj.Name .. " " .. (obj.ActionText or "") .. " " .. (obj.ObjectText or "") .. " " .. (obj.Parent and obj.Parent.Name or "")):lower()
+                        if pn:find("hatch") or pn:find("egg") or pn:find("evolve") or pn:find("open") or pn:find("feed") then
+                            firePrompt(obj)
+                        end
+                    elseif obj:IsA("ClickDetector") and obj.Parent and obj.Parent.Name:lower():find("egg") then
+                        if fireclickdetector then fireclickdetector(obj) end
+                    end
+                end
+            end)
         end
     end
 end)
@@ -767,7 +859,7 @@ task.spawn(function()
     while task.wait(0.2) do
         if State.AutoTrain then
             pcall(function()
-                fireRemotes({ "train", "strength", "swing", "weight" })
+                fireRemotes({ "train", "strength", "swing", "weight", "barrel" })
                 VirtualUser:Button1Down(Vector2.new(0, 0))
                 task.wait(0.05)
                 VirtualUser:Button1Up(Vector2.new(0, 0))
@@ -776,20 +868,71 @@ task.spawn(function()
     end
 end)
 
--- Auto Collect Pet Cash
+-- Auto Upgrade (Upgrades stats, axe, rebirths, speed, capacity & base upgrade prompts)
 task.spawn(function()
-    while task.wait(1) do
-        if State.AutoCash then
-            fireRemotes({ "collect", "cash", "claim", "money" })
+    while task.wait(0.8) do
+        if State.AutoUpgrade then
+            pcall(function()
+                fireRemotes({ "upgrade", "rebirth", "level", "rank", "stat", "multiplier", "capacity", "backpack" })
+                for _, obj in ipairs(Workspace:GetDescendants()) do
+                    if obj:IsA("ProximityPrompt") then
+                        local pn = (obj.Name .. " " .. (obj.ActionText or "") .. " " .. (obj.Parent and obj.Parent.Name or "")):lower()
+                        if pn:find("upgrade") or pn:find("rebirth") then
+                            firePrompt(obj)
+                        end
+                    end
+                end
+            end)
         end
     end
 end)
 
 -- Auto Buy Best Axe
 task.spawn(function()
-    while task.wait(2) do
+    while task.wait(1.5) do
         if State.AutoBuyAxe then
-            fireRemotes({ "buy", "axe", "upgrade", "shop" })
+            fireRemotes({ "buy", "axe", "hammer", "shop", "equip" })
+        end
+    end
+end)
+
+-- Increase Hammer / Axe Power (Boosts tool stats, fires power/strength remotes & multi-hits)
+task.spawn(function()
+    while task.wait(0.15) do
+        if State.HammerPower then
+            pcall(function()
+                fireRemotes({ "power", "hammer", "strength", "damage", "multiplier", "boost" })
+                local containers = { LocalPlayer.Character, LocalPlayer:FindFirstChild("Backpack") }
+                for _, container in ipairs(containers) do
+                    if container then
+                        for _, tool in ipairs(container:GetChildren()) do
+                            if tool:IsA("Tool") then
+                                for _, attr in ipairs({ "Power", "Damage", "Strength", "Multiplier" }) do
+                                    local cur = tool:GetAttribute(attr)
+                                    if type(cur) == "number" and cur < 999999 then
+                                        tool:SetAttribute(attr, cur * 10 + 1000)
+                                    end
+                                end
+                                for _, attr in ipairs({ "Cooldown", "Delay", "SwingTime" }) do
+                                    if tool:GetAttribute(attr) ~= nil then
+                                        tool:SetAttribute(attr, 0)
+                                    end
+                                end
+                                for _, val in ipairs(tool:GetDescendants()) do
+                                    if val:IsA("NumberValue") or val:IsA("IntValue") then
+                                        local vn = val.Name:lower()
+                                        if vn:find("power") or vn:find("damage") or vn:find("strength") then
+                                            if val.Value < 999999 then val.Value = val.Value * 10 + 1000 end
+                                        elseif vn:find("cooldown") or vn:find("delay") then
+                                            val.Value = 0
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end)
         end
     end
 end)
