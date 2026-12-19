@@ -195,14 +195,15 @@ local guiParent = (gethui and gethui()) or pcall(function() return game:GetServi
 pcall(function() ScreenGui.Parent = guiParent end)
 if not ScreenGui.Parent then ScreenGui.Parent = PlayerGui end
 
--- Main Container (280px wide, responsive height for mobile & PC)
+-- Main Container (Compact default 245x230, corner-resizable for mobile & PC)
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 280, 0, 320)
-MainFrame.Position = UDim2.new(0.5, -140, 0.5, -160)
+MainFrame.Size = UDim2.new(0, 245, 0, 230)
+MainFrame.Position = UDim2.new(0.5, -122, 0.5, -115)
 MainFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 17)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
+MainFrame.ClipsDescendants = true
 MainFrame.Parent = ScreenGui
 
 local MainCorner = Instance.new("UICorner")
@@ -222,10 +223,10 @@ local function updateResponsiveScale()
     local cam = Workspace.CurrentCamera
     if not cam then return end
     local vp = cam.ViewportSize
-    local scaleX = (vp.X * 0.92) / 280
-    local scaleY = (vp.Y * 0.85) / 320
+    local scaleX = (vp.X * 0.92) / 245
+    local scaleY = (vp.Y * 0.85) / 230
     local finalScale = math.min(1, scaleX, scaleY)
-    UIScale.Scale = math.max(0.65, finalScale)
+    UIScale.Scale = math.max(0.7, finalScale)
 end
 updateResponsiveScale()
 if Workspace.CurrentCamera then
@@ -336,6 +337,76 @@ end
 makeDraggable(Header, MainFrame)
 makeDraggable(ReopenBtn, ReopenBtn)
 
+-- 4-Corner Drag-to-Resize (Mouse + Touch Supported)
+local MIN_W, MIN_H = 190, 150
+local MAX_W, MAX_H = 450, 450
+
+local function addCornerResizer(name, pos, anchor, dirX, dirY, showGrip)
+    local handle = Instance.new("TextButton")
+    handle.Name = name
+    handle.Size = UDim2.new(0, 20, 0, 20)
+    handle.Position = pos
+    handle.AnchorPoint = anchor
+    handle.BackgroundTransparency = 1
+    handle.Text = showGrip and "◢" or ""
+    handle.TextColor3 = Color3.fromRGB(90, 90, 105)
+    handle.Font = Enum.Font.GothamBold
+    handle.TextSize = 11
+    handle.ZIndex = 10
+    handle.Active = true
+    handle.Parent = MainFrame
+
+    local resizing = false
+    local resizeInput, startTouchPos, startSize, startPos
+
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            resizing = true
+            startTouchPos = input.Position
+            startSize = MainFrame.Size
+            startPos = MainFrame.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    resizing = false
+                end
+            end)
+        end
+    end)
+
+    handle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            resizeInput = input
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if input == resizeInput and resizing then
+            local sc = UIScale.Scale > 0 and UIScale.Scale or 1
+            local delta = (input.Position - startTouchPos) / sc
+
+            local newW = math.clamp(startSize.X.Offset + (delta.X * dirX), MIN_W, MAX_W)
+            local newH = math.clamp(startSize.Y.Offset + (delta.Y * dirY), MIN_H, MAX_H)
+
+            local posOffX = startPos.X.Offset
+            local posOffY = startPos.Y.Offset
+            if dirX < 0 then
+                posOffX = startPos.X.Offset + (startSize.X.Offset - newW)
+            end
+            if dirY < 0 then
+                posOffY = startPos.Y.Offset + (startSize.Y.Offset - newH)
+            end
+
+            MainFrame.Size = UDim2.new(0, newW, 0, newH)
+            MainFrame.Position = UDim2.new(startPos.X.Scale, posOffX, startPos.Y.Scale, posOffY)
+        end
+    end)
+end
+
+addCornerResizer("ResizeBR", UDim2.new(1, 0, 1, 0), Vector2.new(1, 1), 1, 1, true)
+addCornerResizer("ResizeBL", UDim2.new(0, 0, 1, 0), Vector2.new(0, 1), -1, 1, false)
+addCornerResizer("ResizeTR", UDim2.new(1, 0, 0, 0), Vector2.new(1, 0), 1, -1, false)
+addCornerResizer("ResizeTL", UDim2.new(0, 0, 0, 0), Vector2.new(0, 0), -1, -1, false)
+
 -- Scrollable Content Area (Touch-friendly scrolling on mobile)
 local ScrollFrame = Instance.new("ScrollingFrame")
 ScrollFrame.Size = UDim2.new(1, -16, 1, -48)
@@ -405,6 +476,7 @@ local function addToggleRow(labelText, defaultVal, callback)
     lbl.Font = Enum.Font.Gotham
     lbl.TextSize = 13
     lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.TextTruncate = Enum.TextTruncate.AtEnd
     lbl.Parent = row
 
     local box = Instance.new("TextButton")
