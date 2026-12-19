@@ -3,9 +3,9 @@ CHOP A TREE AND GROW AN EGG - SCRIPT METADATA & LOADSTRING
 =======================================================
 Game Name: Chop a Tree and Grow an Egg
 Script Name: chop_a_tree_and_grow_an_egg.lua
-UI Standard: UI 1 Matte Dark (Mobile + PC Responsive, No Hub Branding)
+UI Standard: UI 1 Matte Dark (Mobile + PC, 4-Corner Resizable, No Hub Branding)
 GitHub Repo: junejo18146/ultrascripthub
-Upload Date: 2026-12-19
+Upload Date: 2026-12-19 (Updated)
 
 -------------------------------------------------------
 LOADSTRING (Delta / Executor Ready):
@@ -21,23 +21,21 @@ https://raw.githubusercontent.com/junejo18146/ultrascripthub/main/chop_a_tree_an
 FEATURES INCLUDED:
 -------------------------------------------------------
 [ACTION BUTTONS]
-1. Teleport to Base
-2. Teleport to Best Zone
+1. Teleport to Base (Fixed Deep Plot/Owner/Label Finder + Base Remotes)
+2. Teleport to Best / Rare Tree (Rarity + Health + Zone Distance Scanner)
 3. Redeem All Codes
 
 [AUTOMATION TOGGLES]
-4. Auto Chop Trees
+4. Auto Chop All Trees (Cycles through all trees + Axe/Hammer + Remotes + Prompts)
 5. Auto Collect & Feed Fruit
-6. Auto Hatch / Evolve Egg
+6. Auto Hatch / Evolve Egg (Fixed: Remotes + Base Egg Prompts & ClickDetectors)
 7. Auto Train Strength
-8. Auto Collect Pet Cash
+8. Auto Upgrade (Stats, Rebirths, Upgrades & Prompts)
 9. Auto Buy Best Axe
+10. Increase Hammer Power (Tool Power/Damage/Cooldown Boost + Power Remotes)
 
-[VISUALS & PROTECTION]
-10. Mutated Fruit ESP
-11. Anti Bear-Trap / Anti-Bonk
-
-[MOVEMENT & UTILITIES]
+[VISUALS & MOVEMENT]
+11. Mutated Fruit ESP
 12. Infinite Jump
 13. WalkSpeed Controller (Toggle + Stepper Pill [ - 50 + ])
 =======================================================
