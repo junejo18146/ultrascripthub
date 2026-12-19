@@ -1,0 +1,38 @@
+=======================================================
+BUILD YOUR WATERPARK - SCRIPT METADATA & LOADSTRING
+=======================================================
+Game Name: Build Your WaterPark
+Script Name: build_your_waterpark.lua
+UI Standard: UI 1 Matte Dark (Mobile + PC, 4-Corner Resizable, No Hub Branding)
+GitHub Repo: junejo18146/ultrascripthub
+Upload Date: 2026-12-19
+
+-------------------------------------------------------
+LOADSTRING (Delta / Executor Ready):
+-------------------------------------------------------
+loadstring(game:HttpGet("https://raw.githubusercontent.com/junejo18146/ultrascripthub/main/build_your_waterpark.lua"))()
+
+-------------------------------------------------------
+RAW SCRIPT URL:
+-------------------------------------------------------
+https://raw.githubusercontent.com/junejo18146/ultrascripthub/main/build_your_waterpark.lua
+
+-------------------------------------------------------
+FEATURES INCLUDED:
+-------------------------------------------------------
+[ACTION BUTTONS]
+1. Teleport to My WaterPark
+2. Redeem All Codes
+3. Claim Daily & Gift Rewards
+
+[AUTOMATION TOGGLES]
+4. Auto Buy / Upgrade Rides & Stands
+5. Auto Hire / Upgrade Staff
+6. Auto Attract / Spawn Guests
+
+[VISUALS & MOVEMENT]
+7. Guest / VIP ESP
+8. Fly Mode (Mobile Thumbstick + PC WASD 3D Flight)
+9. Infinite Jump
+10. WalkSpeed Controller (Toggle + Stepper Pill [ - 50 + ])
+=======================================================
