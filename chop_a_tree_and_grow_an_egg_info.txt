@@ -1,0 +1,43 @@
+=======================================================
+CHOP A TREE AND GROW AN EGG - SCRIPT METADATA & LOADSTRING
+=======================================================
+Game Name: Chop a Tree and Grow an Egg
+Script Name: chop_a_tree_and_grow_an_egg.lua
+UI Standard: UI 1 Matte Dark (Mobile + PC Responsive, No Hub Branding)
+GitHub Repo: junejo18146/ultrascripthub
+Upload Date: 2026-12-19
+
+-------------------------------------------------------
+LOADSTRING (Delta / Executor Ready):
+-------------------------------------------------------
+loadstring(game:HttpGet("https://raw.githubusercontent.com/junejo18146/ultrascripthub/main/chop_a_tree_and_grow_an_egg.lua"))()
+
+-------------------------------------------------------
+RAW SCRIPT URL:
+-------------------------------------------------------
+https://raw.githubusercontent.com/junejo18146/ultrascripthub/main/chop_a_tree_and_grow_an_egg.lua
+
+-------------------------------------------------------
+FEATURES INCLUDED:
+-------------------------------------------------------
+[ACTION BUTTONS]
+1. Teleport to Base
+2. Teleport to Best Zone
+3. Redeem All Codes
+
+[AUTOMATION TOGGLES]
+4. Auto Chop Trees
+5. Auto Collect & Feed Fruit
+6. Auto Hatch / Evolve Egg
+7. Auto Train Strength
+8. Auto Collect Pet Cash
+9. Auto Buy Best Axe
+
+[VISUALS & PROTECTION]
+10. Mutated Fruit ESP
+11. Anti Bear-Trap / Anti-Bonk
+
+[MOVEMENT & UTILITIES]
+12. Infinite Jump
+13. WalkSpeed Controller (Toggle + Stepper Pill [ - 50 + ])
+=======================================================
