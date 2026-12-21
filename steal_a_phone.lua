@@ -268,7 +268,8 @@ end
 -- Phone / Box Scanner (Excludes Own Base)
 local RARITY_SCORES = {
     secret = 1000, divine = 950, godly = 900, bloodrot = 850,
-    mythic = 800, rainbow = 700, legendary = 650, shiny = 550,
+    mythic = 800, cosmic = 780, exotic = 750, ultra = 720,
+    rainbow = 700, legendary = 650, shiny = 550,
     epic = 500, diamond = 450, rare = 350, gold = 300,
     phone = 150, box = 100,
 }
@@ -278,6 +279,14 @@ local function getPhoneScore(obj)
     for _, desc in ipairs(obj:GetDescendants()) do
         if desc:IsA("TextLabel") and desc.Text then
             textToScan = textToScan .. " " .. desc.Text:lower()
+        elseif desc:IsA("ProximityPrompt") then
+            textToScan = textToScan .. " " .. (desc.ObjectText or ""):lower() .. " " .. (desc.ActionText or ""):lower()
+        end
+    end
+    for _, attr in ipairs({ "Rarity", "Tier", "Mutation", "PhoneName" }) do
+        local v = obj:GetAttribute(attr)
+        if type(v) == "string" then
+            textToScan = textToScan .. " " .. v:lower()
         end
     end
     local score = 0
@@ -291,10 +300,12 @@ end
 
 local function findPhones()
     local phones = {}
+    local seen = {}
     local baseObj = findBaseObject()
     local hrp = getHRP()
+
     for _, obj in ipairs(Workspace:GetDescendants()) do
-        if (obj:IsA("Model") or obj:IsA("BasePart")) and (not baseObj or not obj:IsDescendantOf(baseObj)) then
+        if (obj:IsA("Model") or obj:IsA("BasePart")) and not seen[obj] and (not baseObj or not obj:IsDescendantOf(baseObj)) then
             if not LocalPlayer.Character or not obj:IsDescendantOf(LocalPlayer.Character) then
                 local n = obj.Name:lower()
                 local score = getPhoneScore(obj)
@@ -302,9 +313,10 @@ local function findPhones()
                 local hasInteract = obj:FindFirstChildOfClass("ProximityPrompt", true)
                     or obj:FindFirstChildOfClass("ClickDetector", true)
                     or obj:FindFirstChildOfClass("TouchTransmitter", true)
-                if (isPhoneName and hasInteract) or score >= 350 then
+                if (isPhoneName and hasInteract) or (score >= 350 and (obj:IsA("Model") or hasInteract)) then
                     local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
-                    if part and part.Position.Y > -50 and (not hrp or (part.Position - hrp.Position).Magnitude < 2500) then
+                    if part and part.Position.Y > -50 and (not hrp or (part.Position - hrp.Position).Magnitude < 3000) then
+                        seen[obj] = true
                         table.insert(phones, { Obj = obj, Part = part, Score = score })
                     end
                 end
@@ -731,14 +743,32 @@ end)
 addToggleRow("Auto Steal & Place Phones", false, function(v) State.AutoStealPlace = v end)
 addToggleRow("Auto Collect Base Cash", false, function(v) State.AutoCollectCash = v end)
 addToggleRow("Auto Train Speed", false, function(v) State.AutoTrainSpeed = v end)
-addToggleRow("Auto Rebirth", false, function(v) State.AutoRebirth = v end)
+addToggleRow("Auto Rebirth", false, function(v)
+    State.AutoRebirth = v
+    if not v and RebirthStatusLbl then
+        RebirthStatusLbl.Text = ""
+        RebirthStatusLbl.Visible = false
+    end
+end)
+
+local RebirthStatusLbl = Instance.new("TextLabel")
+RebirthStatusLbl.Size = UDim2.new(1, 0, 0, 18)
+RebirthStatusLbl.BackgroundTransparency = 1
+RebirthStatusLbl.Text = ""
+RebirthStatusLbl.TextColor3 = Color3.fromRGB(255, 200, 80)
+RebirthStatusLbl.Font = Enum.Font.Gotham
+RebirthStatusLbl.TextSize = 11
+RebirthStatusLbl.TextXAlignment = Enum.TextXAlignment.Left
+RebirthStatusLbl.TextTruncate = Enum.TextTruncate.AtEnd
+RebirthStatusLbl.Visible = false
+RebirthStatusLbl.Parent = ScrollFrame
 
 -- 7. Rare Phone ESP (ONLY Rare+ Score >= 350)
 addToggleRow("Rare Phone ESP", false, function(v)
     State.PhoneESP = v
     if not v then
         for _, obj in ipairs(Workspace:GetDescendants()) do
-            if obj.Name == "PhoneESP_Tag" then obj:Destroy() end
+            if obj.Name == "PhoneESP_Tag" or obj.Name == "PhoneESP_Box" then obj:Destroy() end
         end
     end
 end)
@@ -983,11 +1013,39 @@ task.spawn(function()
     end
 end)
 
--- Auto Rebirth Loop
+-- Auto Rebirth Loop (with Live Requirement / Success Status)
+local function getRebirthStat()
+    local ls = LocalPlayer:FindFirstChild("leaderstats")
+    if ls then
+        for _, v in ipairs(ls:GetChildren()) do
+            if v:IsA("IntValue") or v:IsA("NumberValue") then
+                if v.Name:lower():find("rebirth") then return v.Value end
+            end
+        end
+    end
+    return nil
+end
+
+local function getRebirthRequirementText()
+    for _, obj in ipairs(PlayerGui:GetDescendants()) do
+        if not obj:IsDescendantOf(ScreenGui) and obj:IsA("TextLabel") and obj.Text and obj.Text ~= "" then
+            local t = obj.Text:lower()
+            if (t:find("need") or t:find("require") or t:find("cost") or t:find("speed") or t:find("cash")) and obj:FindFirstAncestorWhichIsA("Frame") then
+                local anc = obj:FindFirstAncestorWhichIsA("Frame")
+                if anc.Name:lower():find("rebirth") or (obj.Parent and obj.Parent.Name:lower():find("rebirth")) then
+                    return obj.Text
+                end
+            end
+        end
+    end
+    return nil
+end
+
 task.spawn(function()
     while task.wait(1) do
         if State.AutoRebirth then
             pcall(function()
+                local beforeRebirth = getRebirthStat()
                 fireRemotes({ "rebirth" })
                 fireRemotes({ "rebirth" }, true)
                 fireRemotes({ "rebirth" }, 1)
@@ -1006,26 +1064,68 @@ task.spawn(function()
                         end
                     end
                 end
+                task.wait(0.25)
+                local afterRebirth = getRebirthStat()
+                RebirthStatusLbl.Visible = true
+                if beforeRebirth and afterRebirth and afterRebirth > beforeRebirth then
+                    RebirthStatusLbl.Text = "Rebirth Done! (" .. tostring(afterRebirth) .. ")"
+                    RebirthStatusLbl.TextColor3 = Color3.fromRGB(100, 255, 140)
+                else
+                    local req = getRebirthRequirementText()
+                    RebirthStatusLbl.Text = req and ("Rebirth Req: " .. req) or "Rebirth: Requirements not met yet"
+                    RebirthStatusLbl.TextColor3 = Color3.fromRGB(255, 200, 80)
+                end
             end)
         end
     end
 end)
 
--- Rare Phone ESP Loop (ONLY Rare+ Score >= 350)
+-- Rare Phone ESP Loop (BillboardGui + SelectionBox, Always Visible, ONLY Rare+ Score >= 350)
 task.spawn(function()
-    while task.wait(1.2) do
+    while task.wait(1.0) do
         if State.PhoneESP then
             pcall(function()
+                local hrp = getHRP()
                 for _, p in ipairs(findPhones()) do
-                    if p.Score >= 350 and p.Obj and p.Obj.Parent and not p.Obj:FindFirstChild("PhoneESP_Tag") then
-                        local hl = Instance.new("Highlight")
-                        hl.Name = "PhoneESP_Tag"
-                        hl.Adornee = p.Obj
-                        hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-                        hl.FillColor = Color3.fromRGB(255, 215, 0)
-                        hl.OutlineColor = Color3.fromRGB(255, 255, 255)
-                        hl.FillTransparency = 0.35
-                        hl.Parent = p.Obj
+                    if p.Score >= 350 and p.Obj and p.Obj.Parent and p.Part and p.Part.Parent then
+                        if not p.Part:FindFirstChild("PhoneESP_Tag") then
+                            local bb = Instance.new("BillboardGui")
+                            bb.Name = "PhoneESP_Tag"
+                            bb.Adornee = p.Part
+                            bb.Size = UDim2.new(0, 140, 0, 36)
+                            bb.StudsOffset = Vector3.new(0, 4, 0)
+                            bb.AlwaysOnTop = true
+                            bb.Parent = p.Part
+
+                            local lbl = Instance.new("TextLabel")
+                            lbl.Name = "Info"
+                            lbl.Size = UDim2.new(1, 0, 1, 0)
+                            lbl.BackgroundColor3 = Color3.fromRGB(15, 15, 17)
+                            lbl.BackgroundTransparency = 0.25
+                            lbl.TextColor3 = Color3.fromRGB(255, 215, 0)
+                            lbl.Font = Enum.Font.GothamBold
+                            lbl.TextSize = 11
+                            lbl.TextStrokeTransparency = 0
+                            lbl.Text = "★ " .. p.Obj.Name
+                            lbl.Parent = bb
+
+                            local c = Instance.new("UICorner")
+                            c.CornerRadius = UDim.new(0, 6)
+                            c.Parent = lbl
+
+                            local sb = Instance.new("SelectionBox")
+                            sb.Name = "PhoneESP_Box"
+                            sb.Adornee = p.Obj
+                            sb.Color3 = Color3.fromRGB(255, 215, 0)
+                            sb.LineThickness = 0.06
+                            sb.Parent = p.Obj
+                        else
+                            local lbl = p.Part.PhoneESP_Tag:FindFirstChild("Info")
+                            if lbl and hrp then
+                                local dist = math.floor((p.Part.Position - hrp.Position).Magnitude)
+                                lbl.Text = "★ " .. p.Obj.Name .. " [" .. dist .. "m]"
+                            end
+                        end
                     end
                 end
             end)
