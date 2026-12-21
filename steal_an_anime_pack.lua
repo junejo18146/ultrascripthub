@@ -42,11 +42,31 @@ local function getHumanoid()
     return char and char:FindFirstChildOfClass("Humanoid")
 end
 
+local isTweening = false
 local function tpTo(cf)
     local hrp = getHRP()
-    if hrp and cf then
-        hrp.CFrame = cf + Vector3.new(0, 4, 0)
+    local hum = getHumanoid()
+    if not hrp or not cf then return end
+    local targetCF = cf + Vector3.new(0, 4, 0)
+    local dist = (hrp.Position - targetCF.Position).Magnitude
+    if dist < 35 then
+        hrp.AssemblyLinearVelocity = Vector3.zero
+        hrp.CFrame = targetCF
+        return
     end
+    if isTweening then return end
+    isTweening = true
+    pcall(function()
+        local speed = 150
+        local duration = math.clamp(dist / speed, 0.25, 4.5)
+        if hum then hum.Sit = false end
+        hrp.AssemblyLinearVelocity = Vector3.zero
+        local tween = TweenService:Create(hrp, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = targetCF })
+        tween:Play()
+        tween.Completed:Wait()
+        hrp.AssemblyLinearVelocity = Vector3.zero
+    end)
+    isTweening = false
 end
 
 -- Dynamic Remote Finder & Invoker
@@ -101,7 +121,13 @@ local function clickGuiButtons(keywords)
     if not firesignal then return end
     for _, obj in ipairs(PlayerGui:GetDescendants()) do
         if not obj:IsDescendantOf(ScreenGui) and (obj:IsA("TextButton") or obj:IsA("ImageButton")) and obj.Visible then
-            local combined = (obj.Name .. " " .. (obj:IsA("TextButton") and obj.Text or "")):lower()
+            local childText = ""
+            for _, c in ipairs(obj:GetChildren()) do
+                if c:IsA("TextLabel") and c.Text then
+                    childText = childText .. " " .. c.Text
+                end
+            end
+            local combined = (obj.Name .. " " .. (obj:IsA("TextButton") and obj.Text or "") .. " " .. childText):lower()
             for _, kw in ipairs(keywords) do
                 if combined:find(kw, 1, true) then
                     pcall(function() firesignal(obj.MouseButton1Click) end)
@@ -213,10 +239,15 @@ local RARITY_SCORES = {
 }
 
 local function getPackScore(obj)
-    local n = obj.Name:lower()
+    local textToScan = obj.Name:lower()
+    for _, desc in ipairs(obj:GetDescendants()) do
+        if desc:IsA("TextLabel") and desc.Text then
+            textToScan = textToScan .. " " .. desc.Text:lower()
+        end
+    end
     local score = 0
     for kw, val in pairs(RARITY_SCORES) do
-        if n:find(kw, 1, true) then
+        if textToScan:find(kw, 1, true) then
             score = math.max(score, val)
         end
     end
@@ -246,23 +277,25 @@ local function stealPackObj(packData)
     local hrp = getHRP()
     if not hrp or not packData or not packData.Part or not packData.Part.Parent then return false end
     tpTo(packData.Part.CFrame)
-    task.wait(0.12)
-    local prompt = packData.Obj:FindFirstChildOfClass("ProximityPrompt", true)
-    if prompt then firePrompt(prompt) end
-    local cd = packData.Obj:FindFirstChildOfClass("ClickDetector", true)
-    if cd and fireclickdetector then pcall(fireclickdetector, cd) end
-    if firetouchinterest then
-        pcall(function()
-            firetouchinterest(hrp, packData.Part, 0)
-            firetouchinterest(hrp, packData.Part, 1)
-        end)
+    task.wait(0.2)
+    for _ = 1, 2 do
+        local prompt = packData.Obj:FindFirstChildOfClass("ProximityPrompt", true)
+        if prompt then firePrompt(prompt) end
+        local cd = packData.Obj:FindFirstChildOfClass("ClickDetector", true)
+        if cd and fireclickdetector then pcall(fireclickdetector, cd) end
+        if firetouchinterest then
+            pcall(function()
+                firetouchinterest(hrp, packData.Part, 0)
+                firetouchinterest(hrp, packData.Part, 1)
+            end)
+        end
+        fireRemotes({ "steal", "grab", "pick", "pack", "collect" }, packData.Obj)
+        task.wait(0.15)
     end
-    fireRemotes({ "steal", "grab", "pick", "pack", "collect" }, packData.Obj)
-    task.wait(0.15)
     local baseCF = findBaseCFrame()
     if baseCF then
         tpTo(baseCF)
-        task.wait(0.1)
+        task.wait(0.2)
     end
     fireRemotes({ "deliver", "drop", "deposit", "open", "unbox", "pack" })
     return true
@@ -596,8 +629,6 @@ end
 -- ==================== BUILD CONTROLS ====================
 -- 1. Action Buttons
 addActionButton("Teleport to Base", function()
-    clickGuiButtons({ "home", "base", "teleport" })
-    fireRemotes({ "base", "home", "return", "teleport" })
     local cf = findBaseCFrame()
     if cf then tpTo(cf) end
 end)
@@ -835,6 +866,8 @@ task.spawn(function()
         if State.AutoRebirth then
             pcall(function()
                 fireRemotes({ "rebirth" })
+                fireRemotes({ "rebirth" }, true)
+                fireRemotes({ "rebirth" }, 1)
                 clickGuiButtons({ "rebirth" })
                 for _, obj in ipairs(Workspace:GetDescendants()) do
                     if obj:IsA("ProximityPrompt") and obj.Parent and obj.Parent.Name:lower():find("rebirth") then
@@ -876,18 +909,18 @@ task.spawn(function()
     end
 end)
 
--- Rare Pack ESP Loop
+-- Rare Pack ESP Loop (ONLY Rare+ Packs: Score >= 350)
 task.spawn(function()
     while task.wait(1.2) do
         if State.PackESP then
             pcall(function()
                 for _, p in ipairs(findPacks()) do
-                    if p.Obj and p.Obj.Parent and not p.Obj:FindFirstChild("AnimePack_ESP") then
+                    if p.Score >= 350 and p.Obj and p.Obj.Parent and not p.Obj:FindFirstChild("AnimePack_ESP") then
                         local hl = Instance.new("Highlight")
                         hl.Name = "AnimePack_ESP"
-                        hl.FillColor = (p.Score >= 300) and Color3.fromRGB(255, 215, 0) or Color3.fromRGB(0, 220, 255)
+                        hl.FillColor = Color3.fromRGB(255, 215, 0)
                         hl.OutlineColor = Color3.fromRGB(255, 255, 255)
-                        hl.FillTransparency = 0.4
+                        hl.FillTransparency = 0.35
                         hl.Parent = p.Obj
                     end
                 end
