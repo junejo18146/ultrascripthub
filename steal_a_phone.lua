@@ -151,10 +151,10 @@ local function firePrompt(prompt)
     end)
 end
 
-local function clickGuiButtons(keywords)
+local function clickGuiButtons(keywords, allowHidden)
     if not firesignal then return end
     for _, obj in ipairs(PlayerGui:GetDescendants()) do
-        if not obj:IsDescendantOf(ScreenGui) and (obj:IsA("TextButton") or obj:IsA("ImageButton")) and obj.Visible then
+        if not obj:IsDescendantOf(ScreenGui) and (obj:IsA("TextButton") or obj:IsA("ImageButton")) and (allowHidden or obj.Visible) then
             local childText = ""
             for _, c in ipairs(obj:GetChildren()) do
                 if c:IsA("TextLabel") and c.Text then
@@ -295,15 +295,17 @@ local function findPhones()
     local hrp = getHRP()
     for _, obj in ipairs(Workspace:GetDescendants()) do
         if (obj:IsA("Model") or obj:IsA("BasePart")) and (not baseObj or not obj:IsDescendantOf(baseObj)) then
-            local n = obj.Name:lower()
-            if n:find("phone") or n:find("nokia") or n:find("iphone") or n:find("box") or n:find("crate") then
+            if not LocalPlayer.Character or not obj:IsDescendantOf(LocalPlayer.Character) then
+                local n = obj.Name:lower()
+                local score = getPhoneScore(obj)
+                local isPhoneName = n:find("phone") or n:find("nokia") or n:find("iphone") or n:find("samsung") or n:find("galaxy") or n:find("pixel") or n:find("box") or n:find("crate") or n:find("device")
                 local hasInteract = obj:FindFirstChildOfClass("ProximityPrompt", true)
                     or obj:FindFirstChildOfClass("ClickDetector", true)
                     or obj:FindFirstChildOfClass("TouchTransmitter", true)
-                if hasInteract and (not LocalPlayer.Character or not obj:IsDescendantOf(LocalPlayer.Character)) then
+                if (isPhoneName and hasInteract) or score >= 350 then
                     local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
                     if part and part.Position.Y > -50 and (not hrp or (part.Position - hrp.Position).Magnitude < 2500) then
-                        table.insert(phones, { Obj = obj, Part = part, Score = getPhoneScore(obj) })
+                        table.insert(phones, { Obj = obj, Part = part, Score = score })
                     end
                 end
             end
@@ -989,10 +991,19 @@ task.spawn(function()
                 fireRemotes({ "rebirth" })
                 fireRemotes({ "rebirth" }, true)
                 fireRemotes({ "rebirth" }, 1)
-                clickGuiButtons({ "rebirth" })
+                clickGuiButtons({ "rebirth" }, true)
+                local hrp = getHRP()
                 for _, obj in ipairs(Workspace:GetDescendants()) do
-                    if obj:IsA("ProximityPrompt") and obj.Parent and obj.Parent.Name:lower():find("rebirth") then
-                        firePrompt(obj)
+                    if obj:IsA("ProximityPrompt") then
+                        local pn = (obj.Name .. " " .. (obj.ActionText or "") .. " " .. (obj.Parent and obj.Parent.Name or "")):lower()
+                        if pn:find("rebirth") then firePrompt(obj) end
+                    elseif obj:IsA("ClickDetector") and obj.Parent and obj.Parent.Name:lower():find("rebirth") then
+                        if fireclickdetector then pcall(fireclickdetector, obj) end
+                    elseif obj:IsA("BasePart") and hrp and firetouchinterest and obj:FindFirstChildOfClass("TouchTransmitter") then
+                        if obj.Name:lower():find("rebirth") or (obj.Parent and obj.Parent.Name:lower():find("rebirth")) then
+                            firetouchinterest(hrp, obj, 0)
+                            firetouchinterest(hrp, obj, 1)
+                        end
                     end
                 end
             end)
@@ -1009,6 +1020,8 @@ task.spawn(function()
                     if p.Score >= 350 and p.Obj and p.Obj.Parent and not p.Obj:FindFirstChild("PhoneESP_Tag") then
                         local hl = Instance.new("Highlight")
                         hl.Name = "PhoneESP_Tag"
+                        hl.Adornee = p.Obj
+                        hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
                         hl.FillColor = Color3.fromRGB(255, 215, 0)
                         hl.OutlineColor = Color3.fromRGB(255, 255, 255)
                         hl.FillTransparency = 0.35
