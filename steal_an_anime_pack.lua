@@ -273,29 +273,67 @@ local function findPacks()
     return packs
 end
 
+local function isCarryingPack()
+    local char = LocalPlayer.Character
+    if not char then return false end
+    for _, obj in ipairs(char:GetChildren()) do
+        local n = obj.Name:lower()
+        if (obj:IsA("Tool") or obj:IsA("Model")) and (n:find("pack") or n:find("card") or n:find("carry")) then
+            return true
+        end
+    end
+    for _, attrName in ipairs({ "Carrying", "CarriedPack", "HasPack", "Pack" }) do
+        if char:GetAttribute(attrName) or LocalPlayer:GetAttribute(attrName) then
+            return true
+        end
+    end
+    return false
+end
+
 local function stealPackObj(packData)
     local hrp = getHRP()
     if not hrp or not packData or not packData.Part or not packData.Part.Parent then return false end
+    local origParent = packData.Obj.Parent
     tpTo(packData.Part.CFrame)
-    task.wait(0.2)
-    for _ = 1, 2 do
-        local prompt = packData.Obj:FindFirstChildOfClass("ProximityPrompt", true)
-        if prompt then firePrompt(prompt) end
-        local cd = packData.Obj:FindFirstChildOfClass("ClickDetector", true)
-        if cd and fireclickdetector then pcall(fireclickdetector, cd) end
-        if firetouchinterest then
+    task.wait(0.25)
+
+    for attempt = 1, 4 do
+        if not packData.Obj or not packData.Obj.Parent or packData.Obj.Parent ~= origParent or isCarryingPack() then
+            break
+        end
+        hrp = getHRP()
+        if hrp and packData.Part and packData.Part.Parent then
+            hrp.CFrame = packData.Part.CFrame + Vector3.new(0, 2, 0)
+        end
+        for _, desc in ipairs(packData.Obj:GetDescendants()) do
+            if desc:IsA("ProximityPrompt") then
+                pcall(function()
+                    local hold = desc.HoldDuration
+                    desc.HoldDuration = 0
+                    if fireproximityprompt then fireproximityprompt(desc) end
+                    desc:InputHoldBegin()
+                    task.wait(math.clamp(hold, 0.08, 0.35))
+                    desc:InputHoldEnd()
+                end)
+            elseif desc:IsA("ClickDetector") and fireclickdetector then
+                pcall(fireclickdetector, desc)
+            end
+        end
+        if firetouchinterest and hrp and packData.Part then
             pcall(function()
                 firetouchinterest(hrp, packData.Part, 0)
+                task.wait(0.05)
                 firetouchinterest(hrp, packData.Part, 1)
             end)
         end
         fireRemotes({ "steal", "grab", "pick", "pack", "collect" }, packData.Obj)
-        task.wait(0.15)
+        task.wait(0.2)
     end
+
     local baseCF = findBaseCFrame()
     if baseCF then
         tpTo(baseCF)
-        task.wait(0.2)
+        task.wait(0.25)
     end
     fireRemotes({ "deliver", "drop", "deposit", "open", "unbox", "pack" })
     return true
@@ -828,30 +866,64 @@ task.spawn(function()
     end
 end)
 
--- Auto Train Speed (Treadmill + Remotes + Clicks)
+-- Auto Train Speed (Moves onto Treadmill + Sits/Walks + Remotes + Prompts + Clicks)
 task.spawn(function()
-    while task.wait(0.2) do
+    while task.wait(0.25) do
         if State.AutoTrainSpeed then
             pcall(function()
-                fireRemotes({ "train", "speed", "treadmill", "run", "click" })
                 local hrp = getHRP()
-                local baseObj = findBaseObject()
-                if hrp and baseObj then
-                    for _, obj in ipairs(baseObj:GetDescendants()) do
-                        if obj:IsA("ProximityPrompt") then
-                            local pn = (obj.Name .. " " .. (obj.ActionText or "") .. " " .. (obj.Parent and obj.Parent.Name or "")):lower()
-                            if pn:find("train") or pn:find("treadmill") or pn:find("speed") then
-                                firePrompt(obj)
-                            end
-                        elseif obj:IsA("BasePart") and firetouchinterest and obj:FindFirstChildOfClass("TouchTransmitter") then
-                            local n = (obj.Name .. " " .. (obj.Parent and obj.Parent.Name or "")):lower()
-                            if n:find("treadmill") or n:find("train") or n:find("speed") then
-                                firetouchinterest(hrp, obj, 0)
-                                firetouchinterest(hrp, obj, 1)
-                            end
+                local hum = getHumanoid()
+                local baseObj = findBaseObject() or Workspace
+                local treadmillPart = nil
+                local treadmillSeat = nil
+
+                for _, obj in ipairs(baseObj:GetDescendants()) do
+                    local n = obj.Name:lower()
+                    if n:find("treadmill") or n:find("trainer") or n:find("speedpad") then
+                        if obj:IsA("Seat") or obj:IsA("VehicleSeat") then
+                            treadmillSeat = obj
+                            treadmillPart = obj
+                            break
+                        elseif obj:IsA("BasePart") and not treadmillPart then
+                            treadmillPart = obj
+                        elseif obj:IsA("Model") and not treadmillPart then
+                            treadmillPart = obj:FindFirstChildWhichIsA("BasePart")
                         end
                     end
                 end
+
+                if hrp and treadmillPart and (hrp.Position - treadmillPart.Position).Magnitude > 10 then
+                    tpTo(treadmillPart.CFrame)
+                    task.wait(0.2)
+                end
+
+                if treadmillSeat and hum and not hum.Sit then
+                    pcall(function() treadmillSeat:Sit(hum) end)
+                elseif hum then
+                    hum:Move(Vector3.new(0, 0, -1), true)
+                end
+
+                for _, obj in ipairs(baseObj:GetDescendants()) do
+                    if obj:IsA("ProximityPrompt") then
+                        local pn = (obj.Name .. " " .. (obj.ActionText or "") .. " " .. (obj.Parent and obj.Parent.Name or "")):lower()
+                        if pn:find("train") or pn:find("treadmill") or pn:find("speed") or pn:find("run") then
+                            firePrompt(obj)
+                        end
+                    elseif obj:IsA("ClickDetector") then
+                        local pn = (obj.Parent and obj.Parent.Name or ""):lower()
+                        if pn:find("train") or pn:find("treadmill") or pn:find("speed") then
+                            if fireclickdetector then pcall(fireclickdetector, obj) end
+                        end
+                    elseif obj:IsA("BasePart") and firetouchinterest and obj:FindFirstChildOfClass("TouchTransmitter") and hrp then
+                        local n = (obj.Name .. " " .. (obj.Parent and obj.Parent.Name or "")):lower()
+                        if n:find("treadmill") or n:find("train") or n:find("speed") then
+                            firetouchinterest(hrp, obj, 0)
+                            firetouchinterest(hrp, obj, 1)
+                        end
+                    end
+                end
+
+                fireRemotes({ "train", "speed", "treadmill", "run", "click" })
                 VirtualUser:Button1Down(Vector2.new(0, 0))
                 task.wait(0.05)
                 VirtualUser:Button1Up(Vector2.new(0, 0))
