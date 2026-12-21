@@ -1,0 +1,32 @@
+=======================================================
+STEAL A PHONE - SCRIPT METADATA & LOADSTRING
+=======================================================
+Game Name: Steal a Phone
+Script Name: steal_a_phone.lua
+UI Standard: UI 1 Matte Dark (Mobile + PC, 4-Corner Resizable, No Hub Branding)
+GitHub Repo: junejo18146/ultrascripthub
+Upload Date: 2026-12-21
+
+-------------------------------------------------------
+LOADSTRING (Delta / Executor Ready):
+-------------------------------------------------------
+loadstring(game:HttpGet("https://raw.githubusercontent.com/junejo18146/ultrascripthub/main/steal_a_phone.lua"))()
+
+-------------------------------------------------------
+RAW SCRIPT URL:
+-------------------------------------------------------
+https://raw.githubusercontent.com/junejo18146/ultrascripthub/main/steal_a_phone.lua
+
+-------------------------------------------------------
+FEATURES INCLUDED (9 CORE FEATURES):
+-------------------------------------------------------
+1. Teleport to Base
+2. Instant Steal Nearest Phone
+3. Auto Steal & Place Phones
+4. Auto Collect Base Cash
+5. Auto Train Speed
+6. Auto Rebirth
+7. Rare Phone ESP
+8. Infinite Jump
+9. WalkSpeed
+=======================================================
