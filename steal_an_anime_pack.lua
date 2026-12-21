@@ -43,29 +43,66 @@ local function getHumanoid()
 end
 
 local isTweening = false
+local function setCharNoclip(state)
+    local char = LocalPlayer.Character
+    if not char then return end
+    for _, p in ipairs(char:GetDescendants()) do
+        if p:IsA("BasePart") then
+            p.CanCollide = not state
+        end
+    end
+end
+
+local function glideToPos(targetPos, speed)
+    local hrp = getHRP()
+    if not hrp then return end
+    local lastTick = os.clock()
+    while true do
+        hrp = getHRP()
+        if not hrp then break end
+        local now = os.clock()
+        local dt = math.min(now - lastTick, 0.05)
+        lastTick = now
+
+        local diff = targetPos - hrp.Position
+        local dist = diff.Magnitude
+        if dist <= 3.5 then
+            hrp.CFrame = CFrame.new(targetPos)
+            hrp.AssemblyLinearVelocity = Vector3.zero
+            break
+        end
+        local step = math.min(dist, speed * dt)
+        hrp.CFrame = CFrame.new(hrp.Position + diff.Unit * step)
+        hrp.AssemblyLinearVelocity = Vector3.zero
+        RunService.Heartbeat:Wait()
+    end
+end
+
 local function tpTo(cf)
     local hrp = getHRP()
     local hum = getHumanoid()
-    if not hrp or not cf then return end
-    local targetCF = cf + Vector3.new(0, 4, 0)
-    local dist = (hrp.Position - targetCF.Position).Magnitude
-    if dist < 35 then
-        hrp.AssemblyLinearVelocity = Vector3.zero
-        hrp.CFrame = targetCF
-        return
-    end
-    if isTweening then return end
+    if not hrp or not cf or isTweening then return end
     isTweening = true
     pcall(function()
-        local speed = 150
-        local duration = math.clamp(dist / speed, 0.25, 4.5)
-        if hum then hum.Sit = false end
+        local dest = cf.Position + Vector3.new(0, 3, 0)
+        local dist = (hrp.Position - dest).Magnitude
+        if hum then
+            hum.Sit = false
+            hum.PlatformStand = true
+        end
+        setCharNoclip(true)
+        if dist > 45 then
+            local safeY = math.max(hrp.Position.Y, dest.Y) + 25
+            glideToPos(Vector3.new(hrp.Position.X, safeY, hrp.Position.Z), 120)
+            glideToPos(Vector3.new(dest.X, safeY, dest.Z), 95)
+        end
+        glideToPos(dest, 110)
         hrp.AssemblyLinearVelocity = Vector3.zero
-        local tween = TweenService:Create(hrp, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = targetCF })
-        tween:Play()
-        tween.Completed:Wait()
-        hrp.AssemblyLinearVelocity = Vector3.zero
+        task.wait(0.25)
     end)
+    setCharNoclip(false)
+    local hum2 = getHumanoid()
+    if hum2 then hum2.PlatformStand = false end
     isTweening = false
 end
 
@@ -257,13 +294,17 @@ end
 local function findPacks()
     local packs = {}
     local baseObj = findBaseObject()
+    local hrp = getHRP()
     for _, obj in ipairs(Workspace:GetDescendants()) do
         if (obj:IsA("Model") or obj:IsA("BasePart")) and (not baseObj or not obj:IsDescendantOf(baseObj)) then
             local n = obj.Name:lower()
-            if (n:find("pack") or n:find("card")) and (obj:FindFirstChildOfClass("ProximityPrompt", true) or obj:FindFirstChildOfClass("ClickDetector", true) or obj:FindFirstChildOfClass("TouchTransmitter", true) or obj:IsA("Model")) then
-                if not LocalPlayer.Character or not obj:IsDescendantOf(LocalPlayer.Character) then
+            if n:find("pack") or n:find("card") then
+                local hasInteract = obj:FindFirstChildOfClass("ProximityPrompt", true)
+                    or obj:FindFirstChildOfClass("ClickDetector", true)
+                    or obj:FindFirstChildOfClass("TouchTransmitter", true)
+                if hasInteract and (not LocalPlayer.Character or not obj:IsDescendantOf(LocalPlayer.Character)) then
                     local part = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart")
-                    if part then
+                    if part and part.Position.Y > -50 and (not hrp or (part.Position - hrp.Position).Magnitude < 2500) then
                         table.insert(packs, { Obj = obj, Part = part, Score = getPackScore(obj) })
                     end
                 end
@@ -295,24 +336,26 @@ local function stealPackObj(packData)
     if not hrp or not packData or not packData.Part or not packData.Part.Parent then return false end
     local origParent = packData.Obj.Parent
     tpTo(packData.Part.CFrame)
-    task.wait(0.25)
+    task.wait(0.3)
 
-    for attempt = 1, 4 do
+    local pickedUp = false
+    for attempt = 1, 3 do
         if not packData.Obj or not packData.Obj.Parent or packData.Obj.Parent ~= origParent or isCarryingPack() then
+            pickedUp = true
             break
         end
         hrp = getHRP()
         if hrp and packData.Part and packData.Part.Parent then
             hrp.CFrame = packData.Part.CFrame + Vector3.new(0, 2, 0)
+            hrp.AssemblyLinearVelocity = Vector3.zero
         end
         for _, desc in ipairs(packData.Obj:GetDescendants()) do
             if desc:IsA("ProximityPrompt") then
                 pcall(function()
                     local hold = desc.HoldDuration
-                    desc.HoldDuration = 0
                     if fireproximityprompt then fireproximityprompt(desc) end
                     desc:InputHoldBegin()
-                    task.wait(math.clamp(hold, 0.08, 0.35))
+                    task.wait(math.clamp(hold + 0.1, 0.2, 2.0))
                     desc:InputHoldEnd()
                 end)
             elseif desc:IsA("ClickDetector") and fireclickdetector then
@@ -327,16 +370,19 @@ local function stealPackObj(packData)
             end)
         end
         fireRemotes({ "steal", "grab", "pick", "pack", "collect" }, packData.Obj)
-        task.wait(0.2)
-    end
-
-    local baseCF = findBaseCFrame()
-    if baseCF then
-        tpTo(baseCF)
         task.wait(0.25)
     end
-    fireRemotes({ "deliver", "drop", "deposit", "open", "unbox", "pack" })
-    return true
+
+    if pickedUp or isCarryingPack() or not packData.Obj.Parent or packData.Obj.Parent ~= origParent then
+        local baseCF = findBaseCFrame()
+        if baseCF then
+            tpTo(baseCF)
+            task.wait(0.25)
+        end
+        fireRemotes({ "deliver", "drop", "deposit", "open", "unbox", "pack" })
+        return true
+    end
+    return false
 end
 
 -- ==================== GUI CREATION (UI 1 MATTE DARK, NO HUB NAME, MOBILE + 4-CORNER RESIZE) ====================
