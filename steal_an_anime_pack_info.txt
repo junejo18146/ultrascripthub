@@ -1,0 +1,38 @@
+=======================================================
+STEAL AN ANIME PACK - SCRIPT METADATA & LOADSTRING
+=======================================================
+Game Name: Steal an Anime Pack
+Script Name: steal_an_anime_pack.lua
+UI Standard: UI 1 Matte Dark (Mobile + PC, 4-Corner Resizable, No Hub Branding)
+GitHub Repo: junejo18146/ultrascripthub
+Upload Date: 2026-12-21
+
+-------------------------------------------------------
+LOADSTRING (Delta / Executor Ready):
+-------------------------------------------------------
+loadstring(game:HttpGet("https://raw.githubusercontent.com/junejo18146/ultrascripthub/main/steal_an_anime_pack.lua"))()
+
+-------------------------------------------------------
+RAW SCRIPT URL:
+-------------------------------------------------------
+https://raw.githubusercontent.com/junejo18146/ultrascripthub/main/steal_an_anime_pack.lua
+
+-------------------------------------------------------
+FEATURES INCLUDED:
+-------------------------------------------------------
+[ACTION BUTTONS]
+1. Teleport to Base
+2. Teleport to Best Pack
+3. Instant Steal Nearest Pack
+
+[AUTOMATION TOGGLES]
+4. Auto Steal & Open Packs
+5. Auto Train Speed
+6. Auto Rebirth
+7. Auto Collect Base Cash
+
+[VISUALS & MOVEMENT]
+8. Rare Pack ESP
+9. Infinite Jump
+10. WalkSpeed Controller (Toggle + Stepper Pill [ - 50 + ])
+=======================================================
