@@ -1,0 +1,36 @@
+=======================================================
+HYPER REALISTIC RAGDOLL - SCRIPT METADATA & LOADSTRING
+=======================================================
+Game Name: Hyper Realistic Ragdoll
+Script Name: hyper_realistic_ragdoll.lua
+UI Standard: UI 1 Matte Dark (Mobile + PC, 4-Corner Resizable, No Hub Branding)
+GitHub Repo: junejo18146/ultrascripthub
+Upload Date: 2026-12-21
+
+-------------------------------------------------------
+LOADSTRING (Delta / Executor Ready):
+-------------------------------------------------------
+loadstring(game:HttpGet("https://raw.githubusercontent.com/junejo18146/ultrascripthub/main/hyper_realistic_ragdoll.lua"))()
+
+-------------------------------------------------------
+RAW SCRIPT URL:
+-------------------------------------------------------
+https://raw.githubusercontent.com/junejo18146/ultrascripthub/main/hyper_realistic_ragdoll.lua
+
+-------------------------------------------------------
+FEATURES INCLUDED:
+-------------------------------------------------------
+[ACTION BUTTON]
+1. Unlock All Weapons / Tools
+
+[CORE SANDBOX & FARM]
+2. Auto KO Farm
+3. Super Push / Push Aura
+4. Anti-Ragdoll / God Mode
+
+[VISUALS & MOVEMENT]
+5. Dummy / Player ESP
+6. Fly Mode (Mobile Thumbstick + PC WASD)
+7. Infinite Jump
+8. WalkSpeed Controller (Toggle + Stepper Pill [ - 50 + ])
+=======================================================
