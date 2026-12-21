@@ -1,0 +1,32 @@
+=======================================================
+SNIPE FOR ANIMALS - SCRIPT METADATA & LOADSTRING
+=======================================================
+Game Name: Snipe For Animals
+Script Name: snipe_for_animals.lua
+UI Standard: UI 1 Matte Dark (Mobile + PC, 4-Corner Resizable, No Hub Branding)
+GitHub Repo: junejo18146/ultrascripthub
+Upload Date: 2026-12-21
+
+-------------------------------------------------------
+LOADSTRING (Delta / Executor Ready):
+-------------------------------------------------------
+loadstring(game:HttpGet("https://raw.githubusercontent.com/junejo18146/ultrascripthub/main/snipe_for_animals.lua"))()
+
+-------------------------------------------------------
+RAW SCRIPT URL:
+-------------------------------------------------------
+https://raw.githubusercontent.com/junejo18146/ultrascripthub/main/snipe_for_animals.lua
+
+-------------------------------------------------------
+FEATURES INCLUDED (9 CORE FEATURES):
+-------------------------------------------------------
+1. Teleport to Firing Line / Base
+2. Redeem All Codes (KING, NEWZONE, R4NG3, GOBLINS12)
+3. Auto Snipe Animals
+4. Auto Train Range (Dummies)
+5. Auto Collect Cash & Equip Best
+6. Auto Buy Best Gun / Upgrades
+7. Rare Animal ESP (Gold BillboardGui + SelectionBox)
+8. Infinite Jump
+9. WalkSpeed
+=======================================================
