@@ -95,9 +95,25 @@ local function firePrompt(prompt)
     end)
 end
 
+local function clickGuiButtons(keywords)
+    if not firesignal then return end
+    for _, obj in ipairs(PlayerGui:GetDescendants()) do
+        if not obj:IsDescendantOf(ScreenGui) and (obj:IsA("TextButton") or obj:IsA("ImageButton")) and obj.Visible then
+            local combined = (obj.Name .. " " .. (obj:IsA("TextButton") and obj.Text or "")):lower()
+            for _, kw in ipairs(keywords) do
+                if combined:find(kw, 1, true) then
+                    pcall(function() firesignal(obj.MouseButton1Click) end)
+                    pcall(function() firesignal(obj.Activated) end)
+                    break
+                end
+            end
+        end
+    end
+end
+
 -- Deep Plot / WaterPark Finder
 local function isOwnedByMe(obj)
-    for _, attrName in ipairs({ "Owner", "OwnerId", "UserId", "Player", "PlayerId" }) do
+    for _, attrName in ipairs({ "Owner", "OwnerId", "UserId", "Player", "PlayerId", "ClaimedBy", "AssignedPlayer" }) do
         local v = obj:GetAttribute(attrName)
         if v == LocalPlayer.Name or v == LocalPlayer.DisplayName or v == LocalPlayer.UserId or v == tostring(LocalPlayer.UserId) then
             return true
@@ -108,7 +124,7 @@ local function isOwnedByMe(obj)
             return true
         elseif (child:IsA("StringValue") or child:IsA("IntValue") or child:IsA("NumberValue")) then
             local cn = child.Name:lower()
-            if cn:find("owner") or cn:find("player") or cn:find("user") then
+            if cn:find("owner") or cn:find("player") or cn:find("user") or cn:find("claimed") then
                 if child.Value == LocalPlayer.Name or child.Value == LocalPlayer.DisplayName or child.Value == LocalPlayer.UserId or child.Value == tostring(LocalPlayer.UserId) then
                     return true
                 end
@@ -131,6 +147,24 @@ local function findMyParkObject()
             end
         end
     end
+    -- Check standard plot containers first
+    for _, folderName in ipairs({ "Plots", "Parks", "Tycoons", "Bases", "Slots", "WaterParks" }) do
+        local folder = Workspace:FindFirstChild(folderName)
+        if folder then
+            for _, plot in ipairs(folder:GetChildren()) do
+                if isOwnedByMe(plot) then return plot end
+                for _, desc in ipairs(plot:GetDescendants()) do
+                    if isOwnedByMe(desc) then return plot end
+                    if desc:IsA("TextLabel") and desc.Text then
+                        local txt = desc.Text:lower()
+                        if txt:find(LocalPlayer.Name:lower(), 1, true) or txt:find(LocalPlayer.DisplayName:lower(), 1, true) then
+                            return plot
+                        end
+                    end
+                end
+            end
+        end
+    end
     for _, obj in ipairs(Workspace:GetDescendants()) do
         if (obj:IsA("Model") or obj:IsA("Folder") or obj:IsA("BasePart")) and isOwnedByMe(obj) then
             return obj
@@ -141,7 +175,7 @@ local function findMyParkObject()
             local txt = obj.Text:lower()
             if txt:find(LocalPlayer.Name:lower(), 1, true) or txt:find(LocalPlayer.DisplayName:lower(), 1, true) then
                 local model = obj:FindFirstAncestorOfClass("Model")
-                if model and not model:IsDescendantOf(LocalPlayer.Character or Workspace) then
+                if model and (not LocalPlayer.Character or not model:IsDescendantOf(LocalPlayer.Character)) then
                     return model
                 end
             end
@@ -153,6 +187,10 @@ end
 local function findMyParkCFrame()
     local parkObj = findMyParkObject()
     if parkObj then
+        for _, partName in ipairs({ "Spawn", "SpawnLocation", "Entrance", "Center", "Floor", "Base" }) do
+            local p = parkObj:FindFirstChild(partName, true)
+            if p and p:IsA("BasePart") then return p.CFrame end
+        end
         if parkObj:IsA("Model") then
             return parkObj:GetPivot()
         elseif parkObj:IsA("BasePart") then
@@ -495,6 +533,7 @@ end
 -- ==================== BUILD CONTROLS ====================
 -- 1. Action Buttons
 addActionButton("Teleport to My WaterPark", function()
+    clickGuiButtons({ "home", "my park", "mypark", "teleport" })
     fireRemotes({ "park", "plot", "base", "home", "teleport" })
     local cf = findMyParkCFrame()
     if cf then tpTo(cf) end
@@ -502,14 +541,40 @@ end)
 
 addActionButton("Redeem All Codes", function()
     local codes = { "RELEASE", "WATERPARK", "SLIDE", "SUMMER", "WELCOME", "1000LIKES" }
+    local codeBox = nil
+    for _, obj in ipairs(PlayerGui:GetDescendants()) do
+        if not obj:IsDescendantOf(ScreenGui) and obj:IsA("TextBox") then
+            local combined = (obj.Name .. " " .. (obj.PlaceholderText or "")):lower()
+            if combined:find("code") or combined:find("promo") or combined:find("redeem") then
+                codeBox = obj
+                break
+            end
+        end
+    end
     for _, code in ipairs(codes) do
-        fireRemotes({ "code", "redeem", "promo" }, code)
+        fireRemotes({ "code", "redeem", "promo", "twitter" }, code)
+        if codeBox then
+            pcall(function() codeBox.Text = code end)
+            clickGuiButtons({ "redeem", "claim", "submit" })
+        end
         task.wait(0.15)
     end
 end)
 
 addActionButton("Claim Daily & Gift Rewards", function()
-    fireRemotes({ "daily", "gift", "reward", "claim", "calendar", "free" })
+    fireRemotes({ "daily", "gift", "reward", "claim", "calendar", "free", "playtime", "chest" })
+    for i = 1, 10 do
+        fireRemotes({ "daily", "gift", "reward", "claim", "playtime" }, i)
+    end
+    clickGuiButtons({ "claim", "daily", "gift", "reward" })
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("ProximityPrompt") then
+            local pn = (obj.Name .. " " .. (obj.ActionText or "") .. " " .. (obj.Parent and obj.Parent.Name or "")):lower()
+            if pn:find("claim") or pn:find("gift") or pn:find("daily") or pn:find("reward") then
+                firePrompt(obj)
+            end
+        end
+    end
 end)
 
 -- 2. Park Automation Toggles
@@ -734,7 +799,8 @@ task.spawn(function()
     while task.wait(0.6) do
         if State.AutoBuyUpgrades then
             pcall(function()
-                fireRemotes({ "buy", "upgrade", "unlock", "build", "ride", "slide", "stand", "shop" })
+                fireRemotes({ "buy", "upgrade", "unlock", "build", "purchase", "ride", "slide", "stand", "shop", "research", "expand", "collect" })
+                clickGuiButtons({ "upgrade", "buy", "unlock", "expand", "collect" })
                 local hrp = getHRP()
                 local parkObj = findMyParkObject() or Workspace
                 if hrp then
@@ -742,12 +808,17 @@ task.spawn(function()
                         if not State.AutoBuyUpgrades then break end
                         if obj:IsA("ProximityPrompt") then
                             local pn = (obj.Name .. " " .. (obj.ActionText or "") .. " " .. (obj.Parent and obj.Parent.Name or "")):lower()
-                            if pn:find("buy") or pn:find("upgrade") or pn:find("build") or pn:find("unlock") then
+                            if pn:find("buy") or pn:find("upgrade") or pn:find("build") or pn:find("unlock") or pn:find("collect") then
                                 firePrompt(obj)
                             end
-                        elseif obj:IsA("BasePart") and firetouchinterest then
-                            local n = obj.Name:lower()
-                            if (n:find("buy") or n:find("button") or n:find("upgrade") or n:find("unlock")) and obj:FindFirstChildOfClass("TouchTransmitter") then
+                        elseif obj:IsA("ClickDetector") then
+                            local pn = (obj.Parent and obj.Parent.Name or ""):lower()
+                            if pn:find("buy") or pn:find("upgrade") or pn:find("button") or pn:find("collect") then
+                                if fireclickdetector then fireclickdetector(obj) end
+                            end
+                        elseif obj:IsA("BasePart") and firetouchinterest and obj:FindFirstChildOfClass("TouchTransmitter") then
+                            local n = (obj.Name .. " " .. (obj.Parent and obj.Parent.Name or "")):lower()
+                            if n:find("buy") or n:find("button") or n:find("pad") or n:find("upgrade") or n:find("unlock") or n:find("collect") or obj.Material == Enum.Material.Neon then
                                 firetouchinterest(hrp, obj, 0)
                                 firetouchinterest(hrp, obj, 1)
                             end
@@ -764,13 +835,22 @@ task.spawn(function()
     while task.wait(1) do
         if State.AutoHireStaff then
             pcall(function()
-                fireRemotes({ "hire", "staff", "worker", "lifeguard", "employee", "upgrade" })
+                fireRemotes({ "hire", "staff", "worker", "lifeguard", "employee", "janitor", "chef", "cashier", "upgrade" })
+                for i = 1, 5 do
+                    fireRemotes({ "hire", "staff", "lifeguard" }, i)
+                end
+                clickGuiButtons({ "hire", "staff", "lifeguard", "worker" })
                 for _, obj in ipairs(Workspace:GetDescendants()) do
                     if not State.AutoHireStaff then break end
                     if obj:IsA("ProximityPrompt") then
                         local pn = (obj.Name .. " " .. (obj.ActionText or "") .. " " .. (obj.Parent and obj.Parent.Name or "")):lower()
-                        if pn:find("hire") or pn:find("staff") or pn:find("lifeguard") then
+                        if pn:find("hire") or pn:find("staff") or pn:find("lifeguard") or pn:find("worker") then
                             firePrompt(obj)
+                        end
+                    elseif obj:IsA("ClickDetector") then
+                        local pn = (obj.Parent and obj.Parent.Name or ""):lower()
+                        if pn:find("hire") or pn:find("staff") or pn:find("lifeguard") then
+                            if fireclickdetector then fireclickdetector(obj) end
                         end
                     end
                 end
@@ -784,7 +864,22 @@ task.spawn(function()
     while task.wait(0.8) do
         if State.AutoAttractGuests then
             pcall(function()
-                fireRemotes({ "attract", "guest", "visitor", "spawn", "open", "advertise", "marketing", "npc" })
+                fireRemotes({ "attract", "guest", "visitor", "spawn", "open", "advertise", "marketing", "npc", "customer", "ticket", "bus", "car" })
+                clickGuiButtons({ "attract", "advertise", "open park", "spawn guest", "promo" })
+                for _, obj in ipairs(Workspace:GetDescendants()) do
+                    if not State.AutoAttractGuests then break end
+                    if obj:IsA("ProximityPrompt") then
+                        local pn = (obj.Name .. " " .. (obj.ActionText or "") .. " " .. (obj.Parent and obj.Parent.Name or "")):lower()
+                        if pn:find("attract") or pn:find("guest") or pn:find("open") or pn:find("advertise") or pn:find("ticket") then
+                            firePrompt(obj)
+                        end
+                    elseif obj:IsA("ClickDetector") then
+                        local pn = (obj.Parent and obj.Parent.Name or ""):lower()
+                        if pn:find("attract") or pn:find("guest") or pn:find("open") or pn:find("advertise") then
+                            if fireclickdetector then fireclickdetector(obj) end
+                        end
+                    end
+                end
             end)
         end
     end
